@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>SVMS - Smart Vehicle Monitoring System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #f0f4ff 0%, #e8f0ff 100%);
+            min-height: 100vh;
+        }
+        .container { width: 100%; max-width: 420px; height: 100vh; margin: 0 auto; background: linear-gradient(135deg, #f0f4ff 0%, #e8f0ff 100%); overflow: hidden; display:flex; flex-direction:column;}
+        /* Boot Screen */
+        .boot-screen { display:flex; justify-content:center; align-items:center; flex-direction:column; height:100vh; background: linear-gradient(135deg,#6366f1 0%, #8b5cf6 100%); position:fixed; inset:0; z-index:1000; animation:fadeOut 0.5s ease-in-out 2.5s forwards; }
+        @keyframes fadeOut { to { opacity:0; pointer-events:none; } }
+        .boot-content { text-align:center; }
+        .boot-logo { font-size:56px; font-weight:900; color:white; margin-bottom:15px; letter-spacing:3px; animation:pulse 1.5s ease-in-out infinite; }
+        @keyframes pulse { 0%,100%{transform:scale(1);}50%{transform:scale(1.08);} }
+        .boot-name { font-size:14px; color:rgba(255,255,255,0.9); letter-spacing:2px; animation:fadeIn 1s ease-in-out; margin-bottom:30px; }
+        .boot-loading { width:40px; height:40px; border:3px solid rgba(255,255,255,0.3); border-top-color:white; border-radius:50%; animation:spin 1s linear infinite; }
+        @keyframes spin{ to{ transform: rotate(360deg);} } @keyframes fadeIn{ from{opacity:0;} to{opacity:1;} }
+        /* Login Screen */
+        .login-screen { display:none; flex:1; justify-content:center; align-items:center; padding:30px 20px; z-index:100; }
+        .login-screen.active { display:flex; }
+        .login-card { background:white; border-radius:25px; padding:40px 25px; box-shadow:0 10px 40px rgba(99,102,241,0.1); width:100%; text-align:center; }
+        .login-logo { font-size:48px; font-weight:900; background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:10px; }
+        .login-title { font-size:20px; font-weight:700; color:#1e293b; margin-bottom:8px; }
+        .login-subtitle { font-size:12px; color:#94a3b8; margin-bottom:30px; }
+        .form-group { margin-bottom:18px; text-align:left; }
+        .form-group label { font-size:12px; font-weight:600; color:#475569; display:block; margin-bottom:8px; letter-spacing:0.5px; }
+        .form-group input { width:100%; padding:12px 15px; border:2px solid #e2e8f0; border-radius:12px; font-size:14px; transition:border-color .3s; background:#f8fafc; }
+        .form-group input:focus{ outline:none; border-color:#6366f1; background:white; }
+        .login-btn { width:100%; padding:14px; background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; border:none; border-radius:12px; font-weight:700; font-size:14px; cursor:pointer; letter-spacing:0.5px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 15px rgba(99,102,241,0.3); margin-top:10px; }
+        .login-btn:active{ transform: scale(.98); }
+        /* Main App */
+        .app { display:none; flex:1; flex-direction:column; height:100vh; background: linear-gradient(135deg,#f0f4ff 0%,#e8f0ff 100%); z-index:50; }
+        .app.active { display:flex; }
+        /* Modal */
+        .modal { display:none; position:fixed; inset:0; background: rgba(0,0,0,0.5); z-index:300; justify-content:center; align-items:flex-end; }
+        .modal.active { display:flex; }
+        .modal-content { background:white; border-radius:25px 25px 0 0; width:100%; max-width:420px; max-height:90vh; overflow-y:auto; box-shadow:0 -4px 20px rgba(0,0,0,0.1); }
+        .modal-close { position:absolute; top:15px; left:20px; background:none; border:none; font-size:24px; cursor:pointer; color:#64748b; z-index:301; }
+        .map-modal-content { background:white; border-radius:25px 25px 0 0; width:100%; max-width:420px; height:70vh; overflow:hidden; box-shadow:0 -4px 20px rgba(0,0,0,0.1); }
+        #map { width:100%; height:100%; border-radius:25px 25px 0 0; }
+        /* Profile */
+        .profile-header { background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; padding:40px 20px 20px; text-align:center; border-radius:25px 25px 0 0; }
+        .profile-image { width:100px; height:100px; border-radius:50%; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; margin:0 auto 15px; font-size:50px; border:3px solid white; }
+        .profile-name { font-size:20px; font-weight:700; margin-bottom:5px; }
+        .profile-role { font-size:12px; opacity:0.9; letter-spacing:1px; }
+        .profile-body { padding:20px; }
+        .profile-item { padding:15px; background:#f8fafc; border-radius:12px; margin-bottom:12px; border:1px solid #e2e8f0; }
+        .profile-item-label { font-size:11px; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; font-weight:700; margin-bottom:5px; }
+        .profile-item-value { font-size:14px; font-weight:600; color:#1e293b; }
+
+        /* Header & content (kept as in your original) */
+        .header { background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; padding:25px 20px; box-shadow:0 4px 15px rgba(99,102,241,0.2); }
+        .header-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; }
+        .header-title { font-size:13px; font-weight:600; letter-spacing:1px; opacity:0.9; }
+        .user-menu { position:relative; }
+        .menu-btn { background: rgba(255,255,255,0.2); border:none; color:white; width:32px; height:32px; border-radius:50%; cursor:pointer; font-size:18px; transition:background .3s; }
+        .menu-btn:hover { background: rgba(255,255,255,0.3); }
+        .dropdown-menu { display:none; position:absolute; top:40px; right:0; background:white; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,0.15); z-index:200; overflow:hidden; min-width:150px; }
+        .dropdown-menu.active { display:block; }
+        .dropdown-item { padding:12px 16px; border:none; background:none; width:100%; text-align:left; cursor:pointer; font-size:13px; font-weight:600; color:#1e293b; transition:background .2s; border-bottom:1px solid #e2e8f0; }
+        .dropdown-item:last-child { border-bottom:none; }
+        .dropdown-item:hover { background:#f8fafc; }
+        .dropdown-item.logout { color:#ef4444; }
+        .greeting { font-size:24px; font-weight:700; margin-bottom:5px; }
+        .greeting-time { font-size:12px; opacity:0.85; }
+        .content { flex:1; overflow-y:auto; padding:20px; }
+        .section { margin-bottom:22px; }
+        .section-title { font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:1.2px; margin-bottom:12px; }
+        .section-card { background:white; border-radius:16px; padding:18px; box-shadow:0 4px 20px rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.1); }
+        .stats-grid { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+        .stat-item { background: linear-gradient(135deg,#f0f4ff 0%,#e8f0ff 100%); border-radius:12px; padding:15px; border:1px solid rgba(99,102,241,0.1); }
+        .stat-label { font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; }
+        .stat-value { font-size:26px; font-weight:800; background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .live-container { text-align:center; }
+        .map-animation { width:100%; height:160px; background: linear-gradient(135deg, rgba(99,102,241,0.1) 0%, rgba(139,92,246,0.1) 100%); border-radius:14px; display:flex; justify-content:center; align-items:center; margin-bottom:16px; position:relative; overflow:hidden; border:2px solid rgba(99,102,241,0.2); }
+        .map-dot { width:14px; height:14px; background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); border-radius:50%; animation: mapPulse 1.5s ease-in-out infinite; box-shadow: 0 0 0 12px rgba(99,102,241,0.1); }
+        @keyframes mapPulse { 0%,100%{ box-shadow:0 0 0 0 rgba(99,102,241,0.7);} 50%{ box-shadow:0 0 0 20px rgba(99,102,241,0.2);} }
+        .map-radar { position:absolute; width:90px; height:90px; border:2px solid rgba(99,102,241,0.2); border-radius:50%; animation: radar 3s linear infinite; opacity:0.4; }
+        @keyframes radar { from{ transform:rotate(0deg);} to{ transform:rotate(360deg);} }
+        .check-btn { width:100%; padding:13px; background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; border:none; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; letter-spacing:0.5px; transition:transform .2s, box-shadow .2s; box-shadow:0 4px 15px rgba(99,102,241,0.3); }
+        .check-btn:active{ transform: scale(.98); }
+        .check-btn.active { background: linear-gradient(135deg,#ef4444 0%,#dc2626 100%); }
+        .data-display { background: linear-gradient(135deg,#f0f4ff 0%,#e8f0ff 100%); border-radius:12px; padding:14px; margin-top:14px; border-left:4px solid #6366f1; max-height:0; overflow:hidden; opacity:0; transition: all .3s ease-out; }
+        .data-display.active { max-height:220px; opacity:1; }
+        .data-item { display:flex; justify-content:space-between; margin-bottom:11px; padding-bottom:11px; border-bottom:1px solid rgba(99,102,241,0.1); }
+        .data-item:last-child { border-bottom:none; margin-bottom:0; padding-bottom:0; }
+        .data-label { color:#64748b; font-size:11px; text-transform:uppercase; letter-spacing:0.5px; font-weight:700; }
+        .data-value { background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:13px; font-weight:800; letter-spacing:0.5px; }
+        .violator-item { background: linear-gradient(135deg, rgba(99,102,241,0.05) 0%, rgba(139,92,246,0.05) 100%); border-left:4px solid #6366f1; padding:13px; border-radius:10px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; border:1px solid rgba(99,102,241,0.1); }
+        .violator-info h3 { color:#1e293b; font-size:13px; font-weight:700; margin-bottom:4px; }
+        .violator-info p { color:#64748b; font-size:11px; }
+        .violator-speed { background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; padding:6px 12px; border-radius:20px; font-weight:700; font-size:11px; box-shadow:0 4px 12px rgba(99,102,241,0.3); }
+        .chart-container { position:relative; height:250px; margin-top:16px; }
+        .improvement-note { background: linear-gradient(135deg,#dcfce7 0%,#d1fae5 100%); border-left:4px solid #10b981; padding:12px; border-radius:10px; margin-top:12px; font-size:11px; color:#166534; border:1px solid rgba(16,185,129,0.2); }
+        .alert { background: linear-gradient(135deg,#fef3c7 0%,#fef08a 100%); border-left:4px solid #f59e0b; padding:12px; border-radius:10px; margin-bottom:16px; font-size:12px; color:#92400e; border:1px solid rgba(245,158,11,0.2); }
+        .content::-webkit-scrollbar { width:4px; } .content::-webkit-scrollbar-track{ background:transparent } .content::-webkit-scrollbar-thumb{ background:rgba(99,102,241,0.3); border-radius:4px } .content::-webkit-scrollbar-thumb:hover{ background:rgba(99,102,241,0.5) }
+        @media (max-width:480px){ .container{ max-width:100%; border-radius:0; } }
+    </style>
+</head>
+<body>
+    <!-- Boot Screen -->
+    <div class="boot-screen" id="bootScreen">
+        <div class="boot-content">
+            <div class="boot-logo">SVMS</div>
+            <div class="boot-name">SMART VEHICLE MONITORING SYSTEM</div>
+            <div style="margin-top:30px;"><div class="boot-loading"></div></div>
+        </div>
+    </div>
+
+    <!-- Login Screen -->
+    <div class="login-screen active" id="loginScreen">
+        <div class="login-card">
+            <div class="login-logo">SVMS</div>
+            <h2 class="login-title">Welcome Back!</h2>
+            <p class="login-subtitle">Sign in to your account</p>
+
+            <form onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" placeholder="Enter your username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter your password" required>
+                </div>
+                <button type="submit" class="login-btn">Log In</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div class="container">
+        <div class="app" id="mainApp">
+            <!-- Header -->
+            <div class="header">
+                <div class="header-top">
+                    <div class="header-title">SVMS SYSTEM</div>
+                    <div class="user-menu">
+                        <button class="menu-btn" onclick="toggleMenu()">⋯</button>
+                        <div class="dropdown-menu" id="dropdownMenu">
+                            <button class="dropdown-item logout" onclick="handleLogout()">Logout</button>
+                            <button class="dropdown-item" onclick="viewProfile()">View Profile</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="greeting" id="greeting">Good Morning!</div>
+                <div class="greeting-time" id="greetingTime">Welcome, Admin</div>
+            </div>
+
+            <!-- Content -->
+            <div class="content">
+                <!-- Alert -->
+                <div class="alert">⚠️ 3 high-speed violations detected in the last 24 hours</div>
+
+                <!-- Stats Section -->
+                <div class="section">
+                    <div class="section-title">Today's Overview</div>
+                    <div class="section-card">
+                        <div class="stats-grid">
+                            <div class="stat-item"><div class="stat-label">Total Violations</div><div class="stat-value">24</div></div>
+                            <div class="stat-item"><div class="stat-label">Avg Speed</div><div class="stat-value">98</div></div>
+                            <div class="stat-item"><div class="stat-label">Critical</div><div class="stat-value">3</div></div>
+                            <div class="stat-item"><div class="stat-label">Fines</div><div class="stat-value">₹8.5K</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Detection Section -->
+                <div class="section">
+                    <div class="section-title">Live Detection</div>
+                    <div class="section-card live-container">
+                        <div class="map-animation" id="mapAnimation">
+                            <div class="map-radar"></div>
+                            <div class="map-dot"></div>
+                        </div>
+                        <button class="check-btn" id="checkBtn" onclick="checkLive()">Check Live Location</button>
+                        <div class="data-display" id="liveData">
+                            <div class="data-item"><span class="data-label">📍 Location</span><span class="data-value">Tayagraj Stadium</span></div>
+                            <div class="data-item"><span class="data-label">🚗 Vehicle</span><span class="data-value">DL 14CV0001</span></div>
+                            <div class="data-item"><span class="data-label">⚡ Speed</span><span class="data-value">140 km/h</span></div>
+                            <div class="data-item"><span class="data-label">📏 Limit</span><span class="data-value">60 km/h</span></div>
+                            <div class="data-item"><span class="data-label">🔴 Excess</span><span class="data-value">+80 km/h</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Overspeeders -->
+                <div class="section">
+                    <div class="section-title">Recent Violators</div>
+                    <div class="section-card">
+                        <div class="violator-item"><div class="violator-info"><h3>DL 14CV0001</h3><p>Tayagraj Stadium • 2 min ago</p></div><div class="violator-speed">140</div></div>
+                        <div class="violator-item"><div class="violator-info"><h3>DL 08AB2354</h3><p>Delhi Gate Road • 8 min ago</p></div><div class="violator-speed">125</div></div>
+                        <div class="violator-item"><div class="violator-info"><h3>DL 01XY9876</h3><p>Connaught Place • 15 min ago</p></div><div class="violator-speed">118</div></div>
+                        <div class="violator-item"><div class="violator-info"><h3>DL 05GH4521</h3><p>ITO Road • 22 min ago</p></div><div class="violator-speed">110</div></div>
+                    </div>
+                </div>
+
+                <!-- Weekly Statistics -->
+                <div class="section">
+                    <div class="section-title">Impact Analysis (Past 7 Days)</div>
+                    <div class="section-card">
+                        <div class="chart-container"><canvas id="impactChart"></canvas></div>
+                        <div class="improvement-note">✓ Smart Vehicle Monitoring System deployment shows 72% reduction in violations</div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div style="background: linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%); color:white; padding:20px; border-radius:12px; text-align:center; margin-top:16px;">
+                    <div style="font-size:12px; font-weight:600; margin-bottom:8px; letter-spacing:1px;">SVMS v1.0</div>
+                    <div style="font-size:11px; opacity:0.9; line-height:1.6;">
+                        Smart Vehicle Monitoring System<br>Ensuring Safe Roads in Delhi<br><span style="margin-top:8px; display:block;">© 2025 Delhi Traffic Police</span>
+                    </div>
+                </div>
+
+                <div style="height:20px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Modal -->
+    <div class="modal" id="mapModal">
+        <button class="modal-close" onclick="closeMap()" style="z-index:302;">✕</button>
+        <div class="map-modal-content"><div id="map"></div></div>
+    </div>
+
+    <!-- Profile Modal (restored, so JS calls won't error) -->
+    <div class="modal" id="profileModal" aria-hidden="true">
+        <div class="modal-content" style="position:relative;">
+            <button class="modal-close" onclick="closeProfile()" style="z-index:302;">✕</button>
+            <div class="profile-header">
+                <div class="profile-image">👮</div>
+                <div class="profile-name">Aryan Singh</div>
+                <div class="profile-role">TRAFFIC ENFORCEMENT OFFICER</div>
+            </div>
+            <div class="profile-body">
+                <div class="profile-item">
+                    <div class="profile-item-label">Badge</div>
+                    <div class="profile-item-value">TPO-4721</div>
+                </div>
+                <div class="profile-item">
+                    <div class="profile-item-label">Station</div>
+                    <div class="profile-item-value">Central Traffic Division</div>
+                </div>
+                <div class="profile-item">
+                    <div class="profile-item-label">Contact</div>
+                    <div class="profile-item-value">aryan.singh@delhipolice.gov.in</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let map = null;
+        let impactChart = null;
+        let isMapActive = false;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // hide boot screen after short delay
+            setTimeout(()=> {
+                const boot = document.getElementById('bootScreen');
+                if (boot) boot.style.display = 'none';
+                // show login by default; if user saved show main app
+                const user = localStorage.getItem('svms_user');
+                if (user) { showMainApp(); initCharts(); }
+                updateGreeting();
+            }, 700);
+        });
+
+        function initCharts() {
+            const impactCtx = document.getElementById('impactChart');
+            if (impactCtx) {
+                impactChart = new Chart(impactCtx, {
+                    type: 'line',
+                    data: {
+                        labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+                        datasets: [
+                            { label:'Before SVMS', data:[85,90,75,88,92,87,95], borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,0.1)', borderWidth:3, fill:true, tension:0.4 },
+                            { label:'After SVMS', data:[55,45,35,25,15,10,8], borderColor:'#10b981', backgroundColor:'rgba(16,185,129,0.1)', borderWidth:3, fill:true, tension:0.4 }
+                        ]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false }
+                });
+            }
+        }
+
+        function handleLogin(e){
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            if (username && password) {
+                localStorage.setItem('svms_user', JSON.stringify({ username, loginTime: new Date() }));
+                document.getElementById('loginScreen').classList.remove('active');
+                setTimeout(()=> { showMainApp(); initCharts(); }, 300);
+            }
+        }
+
+        function handleLogout(){
+            localStorage.removeItem('svms_user');
+            location.reload();
+        }
+
+        function showLoginScreen(){ document.getElementById('loginScreen').classList.add('active'); document.getElementById('mainApp').classList.remove('active'); }
+        function showMainApp(){
+            document.getElementById('loginScreen').classList.remove('active');
+            document.getElementById('mainApp').classList.add('active');
+            const user = JSON.parse(localStorage.getItem('svms_user') || '{}');
+            if (user.username) document.getElementById('greetingTime').textContent = `Welcome, ${user.username}`;
+        }
+
+        function toggleMenu(){ document.getElementById('dropdownMenu').classList.toggle('active'); }
+        function viewProfile(){
+            document.getElementById('profileModal').classList.add('active');
+            document.getElementById('profileModal').setAttribute('aria-hidden','false');
+            document.getElementById('dropdownMenu').classList.remove('active');
+        }
+        function closeProfile(){
+            document.getElementById('profileModal').classList.remove('active');
+            document.getElementById('profileModal').setAttribute('aria-hidden','true');
+        }
+
+        function checkLive(){
+            isMapActive = !isMapActive;
+            if (isMapActive){
+                document.getElementById('mapModal').classList.add('active');
+                document.getElementById('mapAnimation').classList.add('active');
+                document.getElementById('liveData').classList.add('active');
+                document.getElementById('checkBtn').classList.add('active');
+                document.getElementById('checkBtn').textContent = 'Close Map';
+                setTimeout(()=> {
+                    try {
+                        const mapElement = document.getElementById('map');
+                        if (!map && mapElement) {
+                            map = L.map('map').setView([28.5403617,77.2219364],15);
+                            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'© OpenStreetMap contributors', maxZoom:19 }).addTo(map);
+                            const tayagrajMarker = L.circleMarker([28.5403617,77.2219364], { radius:10, fillColor:'#6366f1', color:'#fff', weight:2, opacity:1, fillOpacity:0.8 }).addTo(map);
+                            tayagrajMarker.bindPopup('<div style="font-weight:bold;color:#1e293b;text-align:center;">Tayagraj Stadium<br>DL 14CV0001<br>Speed: 140 km/h<br>Limit: 60 km/h</div>').openPopup();
+                        } else if (map){
+                            map.setView([28.5403617,77.2219364],15);
+                        }
+                    } catch (err) { console.error('Map init error', err); }
+                }, 150);
+            } else {
+                closeMap();
+            }
+        }
+
+        function closeMap(){
+            isMapActive = false;
+            document.getElementById('mapModal').classList.remove('active');
+            document.getElementById('mapAnimation').classList.remove('active');
+            document.getElementById('liveData').classList.remove('active');
+            document.getElementById('checkBtn').classList.remove('active');
+            document.getElementById('checkBtn').textContent = 'Check Live Location';
+            // destroy leaflet map properly
+            try { if (map) { map.remove(); map = null; } } catch(e){ map = null; }
+        }
+
+        function updateGreeting(){ const hour = new Date().getHours(); const greetingEl = document.getElementById('greeting'); if (hour < 12) greetingEl.textContent = 'Good Morning!'; else if (hour < 18) greetingEl.textContent = 'Good Afternoon!'; else greetingEl.textContent = 'Good Evening!'; }
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.user-menu')) document.getElementById('dropdownMenu').classList.remove('active');
+            if (!e.target.closest('.modal') && !e.target.closest('.modal-close')) closeProfile();
+        });
+
+        document.getElementById('mapModal').addEventListener('click', (e) => { if (e.target === document.getElementById('mapModal')) closeMap(); });
+        document.getElementById('profileModal').addEventListener('click', (e) => { if (e.target === document.getElementById('profileModal')) closeProfile(); });
+
+    </script>
+</body>
+</html>
